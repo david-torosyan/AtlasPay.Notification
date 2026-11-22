@@ -19,7 +19,7 @@ RUN dotnet publish AtlasPay.Notification.Worker/AtlasPay.Notification.Worker.csp
     --no-restore \
     /p:UseAppHost=false
 
-FROM mcr.microsoft.com/dotnet/runtime:10.0 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
 
 COPY --from=build /app/publish .
