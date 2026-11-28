@@ -4,6 +4,7 @@ using AtlasPay.Notification.Application.Features.NotificationChannels.Queries;
 using AtlasPay.Notification.Application.Features.NotificationPreferences.Commands;
 using AtlasPay.Notification.Infrastructure;
 using AtlasPay.Security.Authentication;
+using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -27,6 +28,25 @@ builder.Services.AddAuthorizationBuilder()
         policy.RequireClaim("customer_id");
     });
 var app = builder.Build();
+
+// Apply any pending EF Core migrations on every startup (retry while the DB is coming up).
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<AtlasPay.Notification.Infrastructure.Persistence.NotificationDbContext>();
+    for (var attempt = 1; ; attempt++)
+    {
+        try
+        {
+            await db.Database.MigrateAsync();
+            break;
+        }
+        catch (Exception ex) when (attempt < 10)
+        {
+            app.Logger.LogWarning(ex, "Notification migration attempt {Attempt} failed; retrying in 5s", attempt);
+            await Task.Delay(TimeSpan.FromSeconds(5));
+        }
+    }
+}
 
 if (app.Environment.IsDevelopment())
 {
