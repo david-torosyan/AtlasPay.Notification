@@ -1,0 +1,84 @@
+name: Notification CI
+
+on:
+  push:
+    branches:
+    - master
+
+  pull_request:
+    branches:
+    - master
+
+  workflow_dispatch:
+
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    uses: david-torosyan/AtlasPay.Workflows/.github/workflows/dotnet10-build.yaml@dc46709a900065738c88ae5acd6ac67c634764a3
+
+    with:
+      application-name: Notification
+      solution-file: AtlasPay.Notification.slnx
+      build-configuration: Release
+
+  docker-api:
+    needs: build
+    uses: david-torosyan/AtlasPay.Workflows/.github/workflows/docker-publish.yaml@0d0c51e884517aa90ad94357b788c9ad43a9fec7
+    with:
+      dockerfile-location: AtlasPay.Notification.Api/Dockerfile
+      image-name: atlaspay-notification-api
+      registry-username: ${{ vars.DOCKERHUB_USERNAME }}
+      publish-image: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+
+  docker-worker:
+    needs: build
+    uses: david-torosyan/AtlasPay.Workflows/.github/workflows/docker-publish.yaml@0d0c51e884517aa90ad94357b788c9ad43a9fec7
+    with:
+      dockerfile-location: AtlasPay.Notification.Worker/Dockerfile
+      image-name: atlaspay-notification-worker
+      registry-username: ${{ vars.DOCKERHUB_USERNAME }}
+      publish-image: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+
+  delivery:
+    name: Prepare Notification deployment
+    needs: [ docker-api, docker-worker ]
+
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+
+    uses: david-torosyan/AtlasPay.Workflows/.github/workflows/gitops-delivery.yaml@8e699e42e5441ce3c883c5bd64dc77904c3a421e
+
+    with:
+      project-name: Notification
+      gitops-app-client-id: ${{ vars.GITOPS_APP_CLIENT_ID }}
+      repository-owner: ${{ github.repository_owner }}
+      repository-name: AtlasPay.k8s
+      file-location: charts/notification/values.yaml
+      image-updates: |
+        [
+          {
+            "path": ".api.image.digest",
+            "digest": "${{ needs.docker-api.outputs.digest }}"
+          },
+          {
+            "path": ".worker.image.digest",
+            "digest": "${{ needs.docker-worker.outputs.digest }}"
+          }
+        ]
+
+    secrets:
+      GITOPS_APP_PRIVATE_KEY: ${{ secrets.GITOPS_APP_PRIVATE_KEY }}
