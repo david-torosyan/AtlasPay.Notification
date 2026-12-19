@@ -7,6 +7,7 @@ using AtlasPay.Security.Authentication;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddHealthChecks();
 
 builder.Services.AddControllers();
 
@@ -53,6 +54,7 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 }
 
+app.UseHealthChecks("/health");
 app.UseHttpsRedirection();
 
 app.UseAuthentication();
