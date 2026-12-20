@@ -4,6 +4,15 @@ namespace AtlasPay.Notification.Domain.Entities;
 
 public class NotificationDelivery
 {
+    public string? TraceParent { get; private set; }
+    public string? TraceState { get; private set; }
+
+    public void SetTraceContext(string? parent, string? state)
+    {
+        TraceParent = parent;
+        TraceState = state;
+    }
+
     private NotificationDelivery() { } // For EF Core
      
     public Guid Id { get; private set; }

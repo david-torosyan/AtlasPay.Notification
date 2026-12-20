@@ -9,6 +9,8 @@ public sealed class ClaimedDelivery
     public Guid NotificationId { get; set; }
     public string Channel { get; set; } = string.Empty;
     public Guid LockToken { get; set; }
+    public string? TraceParent { get; set; }
+    public string? TraceState { get; set; }
     public int AttemptCount { get; set; }
 }
 

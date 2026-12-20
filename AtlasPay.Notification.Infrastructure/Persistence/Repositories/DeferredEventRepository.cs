@@ -1,4 +1,5 @@
-﻿using AtlasPay.Notification.Application.Abstractions.Persistence;
+﻿using AtlasPay.Observability.Tracing;
+using AtlasPay.Notification.Application.Abstractions.Persistence;
 using AtlasPay.Notification.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 
@@ -15,7 +16,11 @@ public sealed class DeferredEventRepository(
             .AnyAsync(x => x.EventId == eventId, ct);
 
     public void Add(DeferredEvent deferredEvent)
-        => dbContext.DeferredEvents.Add(deferredEvent);
+    {
+        var context = TraceContext.CaptureCurrent();
+        deferredEvent.SetTraceContext(context?.TraceParent, context?.TraceState);
+        dbContext.DeferredEvents.Add(deferredEvent);
+    }
 
     public async Task<IReadOnlyList<DeferredEvent>> GetDueAsync(
         DateTime now,

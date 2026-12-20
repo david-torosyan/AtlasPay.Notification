@@ -99,6 +99,7 @@ public sealed class NotificationDeliveryWorker(
         var repository = scope.ServiceProvider
             .GetRequiredService<INotificationDeliveryRepository>();
 
+        using var polling = OpenTelemetry.SuppressInstrumentationScope.Begin();
         await repository.FailExhaustedClaimsAsync(
             MaxAttempts, ct);
 

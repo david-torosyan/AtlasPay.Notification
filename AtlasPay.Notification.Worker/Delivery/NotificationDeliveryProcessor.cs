@@ -19,6 +19,8 @@ public sealed class NotificationDeliveryProcessor(
         ClaimedDelivery delivery,
         CancellationToken ct)
     {
+        using var span = MessageTracing.Start("notification.delivery", delivery.TraceParent, delivery.TraceState);
+        span?.SetTag("atlaspay.attempt", delivery.AttemptCount);
         using var measurement = metrics.StartDelivery(delivery.AttemptCount > 1);
         try
         {

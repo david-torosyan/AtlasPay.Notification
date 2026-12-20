@@ -49,6 +49,9 @@ public sealed class DeadLetterPublisher : IDisposable
         {
             foreach (var header in result.Message.Headers)
             {
+                if (MessageTracing.IsTraceHeader(header.Key))
+                    continue;
+
                 message.Headers.Add(
                     header.Key,
                     header.GetValueBytes());
@@ -74,6 +77,7 @@ public sealed class DeadLetterPublisher : IDisposable
             Encoding.UTF8.GetBytes(
                 exception.GetType().Name));
 
+        using var span = MessageTracing.Produce(message.Headers, "kafka.dead_letter");
         var started = Stopwatch.GetTimestamp();
         var outcome = KafkaOutcome.Error;
         try
@@ -91,6 +95,8 @@ public sealed class DeadLetterPublisher : IDisposable
         }
         finally
         {
+            if (outcome == KafkaOutcome.Error)
+                span?.SetStatus(ActivityStatusCode.Error);
             _metrics.RecordKafka(outcome, Stopwatch.GetElapsedTime(started));
         }
     }

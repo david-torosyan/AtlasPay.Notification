@@ -1,3 +1,4 @@
+using System.Diagnostics;
 
 using AtlasPay.Notification.Application.Abstractions.Persistence;
 using AtlasPay.Notification.Application.Exceptions;
@@ -38,20 +39,29 @@ public sealed class FinanceEventsConsumer(
             while (!ct.IsCancellationRequested)
             {
                 var result = consumer.Consume(ct);
-                metrics.RecordConsumed(EventSource.Finance);
-
+                using var span = MessageTracing.Consume(result.Message?.Headers, "finance");
                 try
                 {
-                    await ProcessWithRetriesAsync(result, ct);
-                }
-                catch (NotificationAlreadyExistsException)
-                {
-                    logger.LogInformation(
-                        "Notification already exists at Kafka offset {Offset}",
-                        result.Offset.Value);
-                }
+                    metrics.RecordConsumed(EventSource.Finance);
 
-                consumer.Commit(result);
+                    try
+                    {
+                        await ProcessWithRetriesAsync(result, ct);
+                    }
+                    catch (NotificationAlreadyExistsException)
+                    {
+                        logger.LogInformation(
+                            "Notification already exists at Kafka offset {Offset}",
+                            result.Offset.Value);
+                    }
+
+                    consumer.Commit(result);
+                }
+                catch (Exception) when (!ct.IsCancellationRequested)
+                {
+                    span?.SetStatus(ActivityStatusCode.Error);
+                    throw;
+                }
 
                 logger.LogDebug(
                     "Committed Kafka offset {Offset}",
@@ -103,6 +113,7 @@ public sealed class FinanceEventsConsumer(
                     "Invalid Kafka event at {Offset}. Sending to DLT.",
                     result.Offset.Value);
 
+                Activity.Current?.SetStatus(ActivityStatusCode.Error);
                 await deadLetterPublisher.PublishAsync(_consumerName, result, ex, ct);
                 return;
             }

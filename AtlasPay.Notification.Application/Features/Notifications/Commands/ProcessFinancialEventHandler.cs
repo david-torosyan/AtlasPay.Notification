@@ -1,4 +1,6 @@
-﻿using AtlasPay.Notification.Application.Abstractions.Persistence;
+﻿using AtlasPay.Observability.Tracing;
+using System.Diagnostics;
+using AtlasPay.Notification.Application.Abstractions.Persistence;
 using AtlasPay.Notification.Domain.Entities;
 
 using NotificationEntity = AtlasPay.Notification.Domain.Entities.Notification;
@@ -20,46 +22,57 @@ public sealed class ProcessFinancialEventHandler(
         if (await processedEventRepository.ExistsAsync(command.EventId, ct))
             return;
 
-        var activeChannels = (await channelRepository.GetAllAsync(ct))
-            .Where(x => x.IsActive)
-            .Select(x => x.Channel)
-            .ToHashSet();
-
-        foreach (var recipient in command.Recipients)
+        using (var span = AtlasPayActivitySource.Source.StartActivity("notification.preferences.evaluate"))
         {
-            var notification = new NotificationEntity(
-                command.EventId,
-                recipient.UserId,
-                recipient.AccountId,
-                recipient.NotificationType,
-                recipient.Payload);
-
-            foreach (var channel in activeChannels)
+            try
             {
-                bool? enabled = null;
+                var activeChannels = (await channelRepository.GetAllAsync(ct))
+                    .Where(x => x.IsActive)
+                    .Select(x => x.Channel)
+                    .ToHashSet();
 
-                if (recipient.AccountId is Guid accountId)
+                foreach (var recipient in command.Recipients)
                 {
-                    enabled = await accountNotificationPreferenceRepository
-                        .GetEnabledAsync(
+                    var notification = new NotificationEntity(
+                        command.EventId,
+                        recipient.UserId,
+                        recipient.AccountId,
+                        recipient.NotificationType,
+                        recipient.Payload);
+
+                    foreach (var channel in activeChannels)
+                    {
+                        bool? enabled = null;
+
+                        if (recipient.AccountId is Guid accountId)
+                        {
+                            enabled = await accountNotificationPreferenceRepository
+                                .GetEnabledAsync(
+                                    recipient.UserId,
+                                    accountId,
+                                    recipient.NotificationType,
+                                    channel,
+                                    ct);
+                        }
+
+                        enabled ??= await preferenceRepository.GetEnabledAsync(
                             recipient.UserId,
-                            accountId,
                             recipient.NotificationType,
                             channel,
                             ct);
+
+                        if (enabled == true)
+                            notification.AddDelivery(channel);
+                    }
+
+                    notificationRepository.Add(notification);
                 }
-
-                enabled ??= await preferenceRepository.GetEnabledAsync(
-                    recipient.UserId,
-                    recipient.NotificationType,
-                    channel,
-                    ct);
-
-                if (enabled == true)
-                    notification.AddDelivery(channel);
             }
-
-            notificationRepository.Add(notification);
+            catch (Exception)
+            {
+                span?.SetStatus(ActivityStatusCode.Error);
+                throw;
+            }
         }
 
         processedEventRepository.Add(

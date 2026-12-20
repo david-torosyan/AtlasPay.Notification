@@ -42,8 +42,9 @@ public sealed class DeferredEventProcessor(
 
     private async Task ProcessDueEventsAsync(CancellationToken ct)
     {
-        IReadOnlyList<(Guid EventId, Guid ClaimId, bool Retry)> claims;
+        IReadOnlyList<(Guid EventId, Guid ClaimId, bool Retry, string? Parent, string? State)> claims;
 
+        using (OpenTelemetry.SuppressInstrumentationScope.Begin())
         await using (var scope = scopeFactory.CreateAsyncScope())
         {
             var repository = scope.ServiceProvider
@@ -56,14 +57,15 @@ public sealed class DeferredEventProcessor(
                 ct);
 
             claims = events
-                .Select(x => (x.EventId, x.ClaimId!.Value, x.AttemptCount > 0))
+                .Select(x => (x.EventId, x.ClaimId!.Value, x.AttemptCount > 0, x.TraceParent, x.TraceState))
                 .ToArray();
         }
 
-        foreach (var (eventId, claimId, retry) in claims)
+        foreach (var (eventId, claimId, retry, parent, state) in claims)
         {
             ct.ThrowIfCancellationRequested();
 
+            using var span = MessageTracing.Start("notification.deferred", parent, state);
             await ProcessEventAsync(eventId, claimId, retry, ct);
         }
     }

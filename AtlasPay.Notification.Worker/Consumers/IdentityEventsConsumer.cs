@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using AtlasPay.Contracts.Events.Identity.V1;
 using AtlasPay.Notification.Application.Features.CustomerUserMappings.Commands.RegisterCustomerUser;
 using AtlasPay.Notification.Worker.Configuration;
@@ -37,11 +38,20 @@ public sealed class IdentityEventsConsumer(
             while (!ct.IsCancellationRequested)
             {
                 var result = consumer.Consume(ct);
-                metrics.RecordConsumed(EventSource.Identity);
+                using var span = MessageTracing.Consume(result.Message?.Headers, "identity");
+                try
+                {
+                    metrics.RecordConsumed(EventSource.Identity);
 
-                await ProcessWithRetriesAsync(result, ct);
+                    await ProcessWithRetriesAsync(result, ct);
 
-                consumer.Commit(result);
+                    consumer.Commit(result);
+                }
+                catch (Exception) when (!ct.IsCancellationRequested)
+                {
+                    span?.SetStatus(ActivityStatusCode.Error);
+                    throw;
+                }
 
                 logger.LogDebug(
                     "Committed identity Kafka offset {Offset}",
@@ -78,6 +88,7 @@ public sealed class IdentityEventsConsumer(
                     "Invalid identity event at {Offset}. Sending to DLT.",
                     result.Offset.Value);
 
+                Activity.Current?.SetStatus(ActivityStatusCode.Error);
                 await deadLetterPublisher.PublishAsync(
                     ConsumerName, result, ex, ct);
 
@@ -90,6 +101,7 @@ public sealed class IdentityEventsConsumer(
                     "Invalid identity event data at {Offset}. Sending to DLT.",
                     result.Offset.Value);
 
+                Activity.Current?.SetStatus(ActivityStatusCode.Error);
                 await deadLetterPublisher.PublishAsync(
                     ConsumerName, result, ex, ct);
 

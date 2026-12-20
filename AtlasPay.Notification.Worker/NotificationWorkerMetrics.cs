@@ -1,3 +1,4 @@
+using AtlasPay.Observability.Tracing;
 using AtlasPay.Notification.Application.Exceptions;
 using AtlasPay.Notification.Worker.Exceptions;
 using System.Text.Json;
@@ -40,6 +41,7 @@ public sealed class NotificationWorkerMetrics
         Func<Task> process,
         CancellationToken ct)
     {
+        using var span = AtlasPayActivitySource.Source.StartActivity("notification.event");
         using var measurement = StartEvent(source, retry);
         try
         {
@@ -73,16 +75,24 @@ public sealed class NotificationWorkerMetrics
         if (retry)
             _retries.Add(1, new KeyValuePair<string, object?>("source", source));
 
-        return new Attempt(count, duration, source);
+        return new Attempt(count, duration, source, retry);
     }
 
-    public sealed class Attempt(Counter<long> count, Histogram<double> duration, string source) : IDisposable
+    public sealed class Attempt(Counter<long> count, Histogram<double> duration, string source, bool retry) : IDisposable
     {
+        private readonly Activity? _span = Activity.Current?
+            .SetTag("atlaspay.source", source)
+            .SetTag("atlaspay.retry", retry);
+
         private readonly long _started = Stopwatch.GetTimestamp();
         public AttemptOutcome Outcome { get; set; } = AttemptOutcome.Error;
 
         public void Dispose()
         {
+            _span?.SetTag("atlaspay.outcome", Outcome.ToString());
+            if (Outcome is AttemptOutcome.Error or AttemptOutcome.LeaseLost or AttemptOutcome.Rejected)
+                _span?.SetStatus(ActivityStatusCode.Error);
+
             var elapsed = Stopwatch.GetElapsedTime(_started);
             var tags = new TagList
             {

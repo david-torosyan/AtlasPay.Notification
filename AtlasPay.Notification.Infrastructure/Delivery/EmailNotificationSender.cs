@@ -1,4 +1,6 @@
-﻿using AtlasPay.Notification.Application.Abstractions.Delivery;
+﻿using AtlasPay.Observability.Tracing;
+using System.Diagnostics;
+using AtlasPay.Notification.Application.Abstractions.Delivery;
 using AtlasPay.Notification.Application.Abstractions.Persistence;
 using AtlasPay.Notification.Domain.Enums;
 
@@ -15,19 +17,28 @@ public sealed class EmailNotificationSender(
         NotificationEntity notification,
         CancellationToken ct)
     {
-        var recipient = await customerUserRepository.GetEmailByUserIdAsync(
-            notification.UserId,
-            ct);
+        using var span = AtlasPayActivitySource.Source.StartActivity("notification.email.send");
+        try
+        {
+            var recipient = await customerUserRepository.GetEmailByUserIdAsync(
+                notification.UserId,
+                ct);
 
-        if (string.IsNullOrWhiteSpace(recipient))
-            throw new InvalidOperationException(
-                $"Email is not configured for user {notification.UserId}.");
+            if (string.IsNullOrWhiteSpace(recipient))
+                throw new InvalidOperationException(
+                    $"Email is not configured for user {notification.UserId}.");
 
-        var message = new EmailMessage(
-            To: recipient,
-            Subject: notification.Type.ToString(),
-            Body: notification.Payload.ToString() ?? string.Empty);
+            var message = new EmailMessage(
+                To: recipient,
+                Subject: notification.Type.ToString(),
+                Body: notification.Payload.ToString() ?? string.Empty);
 
-        await emailProvider.SendAsync(message, ct);
+            await emailProvider.SendAsync(message, ct);
+        }
+        catch (Exception)
+        {
+            span?.SetStatus(ActivityStatusCode.Error);
+            throw;
+        }
     }
 }

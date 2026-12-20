@@ -56,6 +56,8 @@ public sealed class NotificationDeliveryRepository(
                 d."NotificationId" AS "NotificationId",
                 d."Channel" AS "Channel",
                 d."LockToken" AS "LockToken",
+                d."TraceParent",
+                d."TraceState",
                 d."AttemptCount" AS "AttemptCount"
             """);
 

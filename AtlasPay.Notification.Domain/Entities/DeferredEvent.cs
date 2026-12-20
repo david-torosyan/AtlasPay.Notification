@@ -2,6 +2,15 @@
 
 public sealed class DeferredEvent
 {
+    public string? TraceParent { get; private set; }
+    public string? TraceState { get; private set; }
+
+    public void SetTraceContext(string? parent, string? state)
+    {
+        TraceParent = parent;
+        TraceState = state;
+    }
+
     private DeferredEvent() { }
 
     public Guid EventId { get; private set; }
