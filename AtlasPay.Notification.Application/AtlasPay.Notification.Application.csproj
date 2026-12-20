@@ -11,7 +11,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="AtlasPay.Observability" Version="1.2.0" />
+    <PackageReference Include="AtlasPay.Observability" Version="1.2.1" />
     <PackageReference Include="AtlasPay.Contracts" Version="1.2.2" />
 	  <PackageReference Include="AtlasPay.Security" Version="1.1.0" />
   </ItemGroup>
