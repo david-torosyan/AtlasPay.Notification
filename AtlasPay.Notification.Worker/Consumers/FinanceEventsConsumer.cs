@@ -1,4 +1,4 @@
-﻿
+
 using AtlasPay.Notification.Application.Abstractions.Persistence;
 using AtlasPay.Notification.Application.Exceptions;
 using AtlasPay.Notification.Application.Features.DeferredEvents.Commands;
@@ -15,6 +15,7 @@ using System.Text.Json;
 namespace AtlasPay.Notification.Worker.Consumers;
 
 public sealed class FinanceEventsConsumer(
+    NotificationWorkerMetrics metrics,
     KafkaConsumerFactory consumerFactory,
     IServiceScopeFactory scopeFactory,
     DeadLetterPublisher deadLetterPublisher,
@@ -37,6 +38,7 @@ public sealed class FinanceEventsConsumer(
             while (!ct.IsCancellationRequested)
             {
                 var result = consumer.Consume(ct);
+                metrics.RecordConsumed(EventSource.Finance);
 
                 try
                 {
@@ -75,7 +77,8 @@ public sealed class FinanceEventsConsumer(
         {
             try
             {
-                await ProcessAsync(result, ct);
+                await metrics.MeasureProcessingAsync(
+                    EventSource.Finance, attempt > 1, () => ProcessAsync(result, ct), ct);
                 return;
             }
             catch (NotificationAlreadyExistsException)

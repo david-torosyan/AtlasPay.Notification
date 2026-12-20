@@ -1,3 +1,6 @@
+using AtlasPay.Notification.Application.Features.NotificationChannels.Commands;
+using AtlasPay.Observability;
+using AtlasPay.Observability.Metrics;
 using AtlasPay.Notification.Application.Features.AccountNotificationPreferences.Commands;
 using AtlasPay.Notification.Application.Features.AccountNotificationPreferences.Queries;
 using AtlasPay.Notification.Application.Features.NotificationChannels.Queries;
@@ -19,6 +22,7 @@ builder.Services.AddInfrastructure(
 
 builder.Services.AddScoped<SetNotificationPreferenceHandler>();
 builder.Services.AddScoped<SetAccountNotificationPreferenceHandler>();
+builder.Services.AddScoped<SetNotificationChannelStatusHandler>();
 builder.Services.AddScoped<GetNotificationChannelsHandler>();
 builder.Services.AddScoped<GetNotificationPreferencesHandler>();
 builder.Services.AddScoped<GetAccountNotificationPreferencesHandler>();
@@ -32,6 +36,7 @@ builder.Services.AddAuthorizationBuilder()
         policy.RequireClaim("customer_id");
     });
 
+builder.Services.AddAtlasPayObservability();
 builder.Services
     .AddOpenTelemetry()
     .ConfigureResource(resource =>
@@ -40,6 +45,7 @@ builder.Services
     {
         metrics.AddAspNetCoreInstrumentation();
         metrics.AddRuntimeInstrumentation();
+        metrics.AddMeter(Metrics.MeterName);
 
         metrics.AddOtlpExporter(options =>
         {

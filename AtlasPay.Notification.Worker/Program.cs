@@ -1,3 +1,6 @@
+using AtlasPay.Notification.Worker;
+using AtlasPay.Observability;
+using AtlasPay.Observability.Metrics;
 using Amazon.SimpleEmail;
 using AtlasPay.Notification.Application.Abstractions.Delivery;
 using AtlasPay.Notification.Application.Abstractions.Persistence;
@@ -56,6 +59,8 @@ builder.Services.AddHostedService<DeferredEventProcessor>();
 builder.Services.AddHostedService<FinanceEventsConsumer>();
 builder.Services.AddHostedService<NotificationDeliveryWorker>();
 
+builder.Services.AddAtlasPayObservability();
+builder.Services.AddSingleton<NotificationWorkerMetrics>();
 builder.Services
     .AddOpenTelemetry()
     .ConfigureResource(resource =>
@@ -63,6 +68,7 @@ builder.Services
     .WithMetrics(metrics =>
     {
         metrics.AddRuntimeInstrumentation();
+        metrics.AddMeter(WorkerMetrics.MeterName, NotificationWorkerMetrics.MeterName);
 
         metrics.AddOtlpExporter(options =>
         {

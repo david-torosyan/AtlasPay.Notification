@@ -1,4 +1,4 @@
-﻿using AtlasPay.Contracts.Events.Identity.V1;
+using AtlasPay.Contracts.Events.Identity.V1;
 using AtlasPay.Notification.Application.Features.CustomerUserMappings.Commands.RegisterCustomerUser;
 using AtlasPay.Notification.Worker.Configuration;
 using AtlasPay.Notification.Worker.Kafka;
@@ -10,6 +10,7 @@ using System.Text.Json;
 namespace AtlasPay.Notification.Worker.Consumers;
 
 public sealed class IdentityEventsConsumer(
+    NotificationWorkerMetrics metrics,
     KafkaConsumerFactory consumerFactory,
     IServiceScopeFactory scopeFactory,
     DeadLetterPublisher deadLetterPublisher,
@@ -36,6 +37,7 @@ public sealed class IdentityEventsConsumer(
             while (!ct.IsCancellationRequested)
             {
                 var result = consumer.Consume(ct);
+                metrics.RecordConsumed(EventSource.Identity);
 
                 await ProcessWithRetriesAsync(result, ct);
 
@@ -65,7 +67,8 @@ public sealed class IdentityEventsConsumer(
         {
             try
             {
-                await ProcessAsync(result, ct);
+                await metrics.MeasureProcessingAsync(
+                    EventSource.Identity, attempt > 1, () => ProcessAsync(result, ct), ct);
                 return;
             }
             catch (JsonException ex)

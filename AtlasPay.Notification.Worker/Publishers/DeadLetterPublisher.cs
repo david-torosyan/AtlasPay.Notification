@@ -1,4 +1,6 @@
-﻿
+using AtlasPay.Observability.Metrics;
+using System.Diagnostics;
+
 using AtlasPay.Notification.Worker.Configuration;
 using Confluent.Kafka;
 using Microsoft.Extensions.Options;
@@ -9,10 +11,12 @@ namespace AtlasPay.Notification.Worker.Publishers;
 public sealed class DeadLetterPublisher : IDisposable
 {
     private readonly IProducer<string, string> _producer;
+    private readonly WorkerMetrics _metrics;
     private readonly KafkaSettings _settings;
 
-    public DeadLetterPublisher(IOptions<KafkaSettings> options)
+    public DeadLetterPublisher(IOptions<KafkaSettings> options, WorkerMetrics metrics)
     {
+        _metrics = metrics;
         _settings = options.Value;
 
         _producer = new ProducerBuilder<string, string>(
@@ -68,10 +72,25 @@ public sealed class DeadLetterPublisher : IDisposable
             Encoding.UTF8.GetBytes(
                 exception.GetType().Name));
 
-        await _producer.ProduceAsync(
-            topic,
-            message,
-            ct);
+        var started = Stopwatch.GetTimestamp();
+        var outcome = KafkaOutcome.Error;
+        try
+        {
+            await _producer.ProduceAsync(
+                topic,
+                message,
+                ct);
+            outcome = KafkaOutcome.Success;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            outcome = KafkaOutcome.Cancelled;
+            throw;
+        }
+        finally
+        {
+            _metrics.RecordKafka(outcome, Stopwatch.GetElapsedTime(started));
+        }
     }
 
     public void Dispose() => _producer.Dispose();

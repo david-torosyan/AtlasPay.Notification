@@ -1,16 +1,27 @@
-﻿using AtlasPay.Notification.Application.Abstractions.Persistence;
+using AtlasPay.Notification.Application.Observability;
+using AtlasPay.Observability.Behaviors;
+using AtlasPay.Notification.Application.Abstractions.Persistence;
 using AtlasPay.Notification.Domain.Entities;
 
 namespace AtlasPay.Notification.Application.Features.NotificationPreferences.Commands;
 
 public sealed class SetNotificationPreferenceHandler(
+    CommandMetricsBehavior metrics,
     INotificationPreferenceRepository repository,
     INotificationChannelRepository channelRepository,
     IUnitOfWork unitOfWork)
 {
-    public async Task HandleAsync(
+    public Task HandleAsync(
        SetNotificationPreferenceCommand command,
-       CancellationToken ct = default)
+       CancellationToken ct = default) =>
+        metrics.ExecuteNotificationAsync(
+            NotificationOperation.SetNotificationPreference,
+            (_, token) => ExecuteAsync(command, token),
+            ct);
+
+    private async Task ExecuteAsync(
+        SetNotificationPreferenceCommand command,
+        CancellationToken ct)
     {
         if (command.UserId == Guid.Empty)
             throw new ArgumentException(

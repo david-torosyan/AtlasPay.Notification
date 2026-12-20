@@ -1,4 +1,4 @@
-﻿
+
 using AtlasPay.Notification.Application.Abstractions.Persistence;
 using AtlasPay.Notification.Application.Exceptions;
 using AtlasPay.Notification.Worker.Exceptions;
@@ -6,6 +6,7 @@ using AtlasPay.Notification.Worker.Exceptions;
 namespace AtlasPay.Notification.Worker.Processors;
 
 public sealed class DeferredEventProcessor(
+    NotificationWorkerMetrics metrics,
     IServiceScopeFactory scopeFactory,
     ILogger<DeferredEventProcessor> logger)
     : BackgroundService
@@ -41,7 +42,7 @@ public sealed class DeferredEventProcessor(
 
     private async Task ProcessDueEventsAsync(CancellationToken ct)
     {
-        IReadOnlyList<(Guid EventId, Guid ClaimId)> claims;
+        IReadOnlyList<(Guid EventId, Guid ClaimId, bool Retry)> claims;
 
         await using (var scope = scopeFactory.CreateAsyncScope())
         {
@@ -55,23 +56,25 @@ public sealed class DeferredEventProcessor(
                 ct);
 
             claims = events
-                .Select(x => (x.EventId, x.ClaimId!.Value))
+                .Select(x => (x.EventId, x.ClaimId!.Value, x.AttemptCount > 0))
                 .ToArray();
         }
 
-        foreach (var (eventId, claimId) in claims)
+        foreach (var (eventId, claimId, retry) in claims)
         {
             ct.ThrowIfCancellationRequested();
 
-            await ProcessEventAsync(eventId, claimId, ct);
+            await ProcessEventAsync(eventId, claimId, retry, ct);
         }
     }
 
     private async Task ProcessEventAsync(
         Guid eventId,
         Guid claimId,
+        bool retry,
         CancellationToken ct)
     {
+        using var measurement = metrics.StartEvent(EventSource.Deferred, retry);
         try
         {
             var completed = await ProcessAndCompleteAsync(
@@ -79,6 +82,7 @@ public sealed class DeferredEventProcessor(
                 claimId,
                 ct);
 
+            measurement.Outcome = completed ? AttemptOutcome.Success : AttemptOutcome.LeaseLost;
             if (completed)
             {
                 logger.LogInformation(
@@ -89,10 +93,12 @@ public sealed class DeferredEventProcessor(
         catch (OperationCanceledException)
             when (ct.IsCancellationRequested)
         {
+            measurement.Outcome = AttemptOutcome.Cancelled;
             throw;
         }
         catch (DeferredEventClaimLostException)
         {
+            measurement.Outcome = AttemptOutcome.LeaseLost;
             logger.LogWarning(
                 "Claim lost for deferred event {EventId}",
                 eventId);
@@ -104,6 +110,7 @@ public sealed class DeferredEventProcessor(
                 claimId,
                 ct);
 
+            measurement.Outcome = completed ? AttemptOutcome.Replayed : AttemptOutcome.LeaseLost;
             if (completed)
             {
                 logger.LogInformation(
