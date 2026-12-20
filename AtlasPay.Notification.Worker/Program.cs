@@ -14,6 +14,9 @@ using AtlasPay.Notification.Worker.Kafka;
 using AtlasPay.Notification.Worker.Mappers;
 using AtlasPay.Notification.Worker.Processors;
 using AtlasPay.Notification.Worker.Publishers;
+using OpenTelemetry.Exporter;
+using OpenTelemetry.Metrics;
+using OpenTelemetry.Resources;
 
 var builder = Host.CreateApplicationBuilder(args);
 
@@ -52,6 +55,23 @@ builder.Services.AddHostedService<IdentityEventsConsumer>();
 builder.Services.AddHostedService<DeferredEventProcessor>();
 builder.Services.AddHostedService<FinanceEventsConsumer>();
 builder.Services.AddHostedService<NotificationDeliveryWorker>();
+
+builder.Services
+    .AddOpenTelemetry()
+    .ConfigureResource(resource =>
+        resource.AddService("atlaspay-notification-worker"))
+    .WithMetrics(metrics =>
+    {
+        metrics.AddRuntimeInstrumentation();
+
+        metrics.AddOtlpExporter(options =>
+        {
+            options.Protocol = OtlpExportProtocol.HttpProtobuf;
+
+            options.Endpoint = new Uri(
+                builder.Configuration["Telemetry:MetricsEndpoint"]!);
+        });
+    });
 
 var host = builder.Build();
 host.Run();

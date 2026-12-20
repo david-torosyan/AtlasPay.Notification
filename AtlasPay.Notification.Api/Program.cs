@@ -5,6 +5,9 @@ using AtlasPay.Notification.Application.Features.NotificationPreferences.Command
 using AtlasPay.Notification.Infrastructure;
 using AtlasPay.Security.Authentication;
 using Microsoft.EntityFrameworkCore;
+using OpenTelemetry.Exporter;
+using OpenTelemetry.Metrics;
+using OpenTelemetry.Resources;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddHealthChecks();
@@ -28,6 +31,25 @@ builder.Services.AddAuthorizationBuilder()
         policy.RequireAuthenticatedUser();
         policy.RequireClaim("customer_id");
     });
+
+builder.Services
+    .AddOpenTelemetry()
+    .ConfigureResource(resource =>
+        resource.AddService("atlaspay-notification-api"))
+    .WithMetrics(metrics =>
+    {
+        metrics.AddAspNetCoreInstrumentation();
+        metrics.AddRuntimeInstrumentation();
+
+        metrics.AddOtlpExporter(options =>
+        {
+            options.Protocol = OtlpExportProtocol.HttpProtobuf;
+
+            options.Endpoint = new Uri(
+                builder.Configuration["Telemetry:MetricsEndpoint"]!);
+        });
+    });
+
 var app = builder.Build();
 
 // Apply any pending EF Core migrations on every startup (retry while the DB is coming up).
