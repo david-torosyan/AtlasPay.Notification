@@ -18,7 +18,7 @@ public static class DependencyInjection
             .GetConnectionString("NotificationDb");
 
         services.AddDbContext<NotificationDbContext>(options =>
-            options.UseNpgsql(connectionString));
+            options.EnableSensitiveDataLogging(false).UseNpgsql(connectionString));
 
         services.AddScoped<IUnitOfWork>(sp =>
             sp.GetRequiredService<NotificationDbContext>());

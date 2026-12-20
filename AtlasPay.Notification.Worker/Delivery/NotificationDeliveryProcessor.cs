@@ -70,7 +70,7 @@ public sealed class NotificationDeliveryProcessor(
         }
         catch (Exception ex)
         {
-            logger.LogError(
+            logger.Log(delivery.AttemptCount >= MaxAttempts ? LogLevel.Error : LogLevel.Warning,
                 ex,
                 "Notification delivery {DeliveryId} failed",
                 delivery.Id);

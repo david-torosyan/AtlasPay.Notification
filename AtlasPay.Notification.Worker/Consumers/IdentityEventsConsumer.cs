@@ -43,9 +43,9 @@ public sealed class IdentityEventsConsumer(
 
                 consumer.Commit(result);
 
-                logger.LogInformation(
+                logger.LogDebug(
                     "Committed identity Kafka offset {Offset}",
-                    result.TopicPartitionOffset);
+                    result.Offset.Value);
             }
         }
         catch (OperationCanceledException)
@@ -76,7 +76,7 @@ public sealed class IdentityEventsConsumer(
                 logger.LogError(
                     ex,
                     "Invalid identity event at {Offset}. Sending to DLT.",
-                    result.TopicPartitionOffset);
+                    result.Offset.Value);
 
                 await deadLetterPublisher.PublishAsync(
                     ConsumerName, result, ex, ct);
@@ -88,7 +88,7 @@ public sealed class IdentityEventsConsumer(
                 logger.LogError(
                     ex,
                     "Invalid identity event data at {Offset}. Sending to DLT.",
-                    result.TopicPartitionOffset);
+                    result.Offset.Value);
 
                 await deadLetterPublisher.PublishAsync(
                     ConsumerName, result, ex, ct);
@@ -102,14 +102,14 @@ public sealed class IdentityEventsConsumer(
             }
             catch (Exception ex)
             {
+                if (attempt == _maxRetries)
+                    throw;
+
                 logger.LogWarning(
                     ex,
                     "Identity event processing failed. Attempt {Attempt}/{MaxRetries}",
                     attempt,
                     _maxRetries);
-
-                if (attempt == _maxRetries)
-                    throw;
 
                 await Task.Delay(
                     TimeSpan.FromSeconds(Math.Pow(2, attempt)),
@@ -143,8 +143,7 @@ public sealed class IdentityEventsConsumer(
             ct);
 
         logger.LogInformation(
-            "Processed identity registration event {EventId} for customer {CustomerId}",
-            @event.EventId,
-            @event.CustomerId);
+            "Processed identity registration event {EventId}",
+            @event.EventId);
     }
 }

@@ -25,7 +25,9 @@ public sealed class DeadLetterPublisher : IDisposable
                 BootstrapServers = _settings.BootstrapServers,
                 EnableIdempotence = true,
                 Acks = Acks.All
-            }).Build();
+            })
+            .SetLogHandler(static (_, _) => { }) // Native diagnostics can contain broker details.
+            .Build();
     }
 
     public async Task PublishAsync(

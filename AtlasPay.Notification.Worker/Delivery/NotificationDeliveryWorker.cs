@@ -34,7 +34,7 @@ public sealed class NotificationDeliveryWorker(
                 if (deliveries == null || deliveries.Count == 0)
                     continue;
 
-                logger.LogInformation(
+                logger.LogDebug(
                     "Claimed {Count} notification deliveries",
                     deliveries.Count);
 

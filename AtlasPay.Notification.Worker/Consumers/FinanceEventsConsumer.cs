@@ -48,14 +48,14 @@ public sealed class FinanceEventsConsumer(
                 {
                     logger.LogInformation(
                         "Notification already exists at Kafka offset {Offset}",
-                        result.TopicPartitionOffset);
+                        result.Offset.Value);
                 }
 
                 consumer.Commit(result);
 
-                logger.LogInformation(
+                logger.LogDebug(
                     "Committed Kafka offset {Offset}",
-                    result.TopicPartitionOffset);
+                    result.Offset.Value);
             }
         }
         catch (OperationCanceledException)
@@ -86,12 +86,11 @@ public sealed class FinanceEventsConsumer(
                 // Duplicate is not a transient failure.
                 throw;
             }
-            catch (CustomerMappingNotFoundException ex)
+            catch (CustomerMappingNotFoundException)
             {
                 logger.LogWarning(
-                    ex,
-                    "Customer {CustomerId} mapping missing. Deferring event.",
-                    ex.CustomerId);
+                    "Customer mapping missing. Deferring event at {Offset}.",
+                    result.Offset.Value);
 
                 await DeferEventAsync(result, ct);
                 return;
@@ -102,7 +101,7 @@ public sealed class FinanceEventsConsumer(
                 logger.LogError(
                     ex,
                     "Invalid Kafka event at {Offset}. Sending to DLT.",
-                    result.TopicPartitionOffset);
+                    result.Offset.Value);
 
                 await deadLetterPublisher.PublishAsync(_consumerName, result, ex, ct);
                 return;
@@ -114,14 +113,14 @@ public sealed class FinanceEventsConsumer(
             }
             catch (Exception ex)
             {
+                if (attempt == _maxRetries)
+                    throw;
+
                 logger.LogWarning(
                     ex,
                     "Processing failed. Attempt {Attempt}/{MaxRetries}",
                     attempt,
                     _maxRetries);
-
-                if (attempt == _maxRetries)
-                    throw;
 
                 await Task.Delay(
                     TimeSpan.FromSeconds(Math.Pow(2, attempt)),

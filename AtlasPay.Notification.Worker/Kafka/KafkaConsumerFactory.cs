@@ -24,6 +24,7 @@ public sealed class KafkaConsumerFactory(
         };
 
         var consumer = new ConsumerBuilder<string, string>(config)
+            .SetLogHandler(static (_, _) => { }) // Native diagnostics can contain broker details.
             .Build();
 
         consumer.Subscribe(settings.Topic);
