@@ -15,6 +15,9 @@ on:
 permissions:
   contents: read
 
+env:
+  DEPLOYMENT_TIMEOUT_SECONDS: &deployment-timeout 600
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -25,7 +28,7 @@ defaults:
 
 jobs:
   build:
-    uses: david-torosyan/AtlasPay.Workflows/.github/workflows/dotnet10-build.yaml@dc46709a900065738c88ae5acd6ac67c634764a3
+    uses: david-torosyan/AtlasPay.Workflows/.github/workflows/dotnet10-build.yaml@204b7ffd85ed0352e8bdb55a00433caa2e098d8d # v1.1.1
 
     with:
       application-name: Notification
@@ -34,7 +37,7 @@ jobs:
 
   docker-api:
     needs: build
-    uses: david-torosyan/AtlasPay.Workflows/.github/workflows/docker-publish.yaml@0d0c51e884517aa90ad94357b788c9ad43a9fec7
+    uses: david-torosyan/AtlasPay.Workflows/.github/workflows/docker-publish.yaml@204b7ffd85ed0352e8bdb55a00433caa2e098d8d # v1.1.1
     with:
       dockerfile-location: AtlasPay.Notification.Api/Dockerfile
       image-name: atlaspay-notification-api
@@ -45,7 +48,7 @@ jobs:
 
   docker-worker:
     needs: build
-    uses: david-torosyan/AtlasPay.Workflows/.github/workflows/docker-publish.yaml@0d0c51e884517aa90ad94357b788c9ad43a9fec7
+    uses: david-torosyan/AtlasPay.Workflows/.github/workflows/docker-publish.yaml@204b7ffd85ed0352e8bdb55a00433caa2e098d8d # v1.1.1
     with:
       dockerfile-location: AtlasPay.Notification.Worker/Dockerfile
       image-name: atlaspay-notification-worker
@@ -60,7 +63,7 @@ jobs:
 
     if: github.event_name == 'push' && github.ref == 'refs/heads/master'
 
-    uses: david-torosyan/AtlasPay.Workflows/.github/workflows/gitops-delivery.yaml@8e699e42e5441ce3c883c5bd64dc77904c3a421e
+    uses: david-torosyan/AtlasPay.Workflows/.github/workflows/gitops-delivery.yaml@204b7ffd85ed0352e8bdb55a00433caa2e098d8d # v1.1.1
 
     with:
       project-name: Notification
@@ -79,6 +82,25 @@ jobs:
             "digest": "${{ needs.docker-worker.outputs.digest }}"
           }
         ]
+
+    secrets:
+      GITOPS_APP_PRIVATE_KEY: ${{ secrets.GITOPS_APP_PRIVATE_KEY }}
+
+  verification:
+    name: Verify Notification deployment
+    needs: delivery
+
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+
+    uses: david-torosyan/AtlasPay.Workflows/.github/workflows/deployment-verification.yaml@204b7ffd85ed0352e8bdb55a00433caa2e098d8d # v1.1.1
+
+    with:
+      application-name: notification
+      repository-owner: ${{ github.repository_owner }}
+      repository-name: AtlasPay.k8s
+      gitops-commit-sha: ${{ needs.delivery.outputs.commit-sha }}
+      gitops-app-client-id: ${{ vars.GITOPS_APP_CLIENT_ID }}
+      timeout-seconds: *deployment-timeout
 
     secrets:
       GITOPS_APP_PRIVATE_KEY: ${{ secrets.GITOPS_APP_PRIVATE_KEY }}
